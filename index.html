@@ -28,7 +28,7 @@ button,input,textarea,select{font:inherit}button{cursor:pointer}.wrap{max-width:
 <p>Organize, armazene, pesquise e controle seus softwares, arquivos ZIP e versões em um único ambiente privado. Seu inventário acompanha você no celular e no computador.</p>
 <div class="actions">
 <button id="demo-open" class="btn secondary">▶ Testar demonstração</button>
-<a class="btn" href="https://lima-virtual-pro.github.io/Painel-Lima-Virtual/" target="_blank" rel="noopener">Adquirir licença</a>
+<a id="license-checkout" class="btn" href="https://lima-virtual-pro.github.io/Painel-Lima-Virtual/" target="_blank" rel="noopener">Adquirir licença</a>
 <button id="login" class="btn">Entrar com Google</button>
 <button id="logout" class="btn secondary hidden">Sair</button>
 <button id="refresh" class="btn secondary hidden">Atualizar</button>
@@ -117,14 +117,24 @@ async function api(body) {
   if(data?.error) throw new Error(data.error);
   return data;
 }
+function isInventoryOwner(session) {
+  // Controle visual apenas; a autorização real é verificada pela Edge Function.
+  const user=session?.user;
+  return String(user?.email||'').trim().toLowerCase()==='onsite.limavirtual@gmail.com'
+    && Boolean(user?.email_confirmed_at);
+}
 function sessionUI(session) {
   currentUser=session?.user||null;
+  const owner=isInventoryOwner(session);
   $('login').classList.toggle('hidden',!!session);
   $('logout').classList.toggle('hidden',!session);
   $('refresh').classList.toggle('hidden',!session);
   $('export').classList.toggle('hidden',!session);
   $('workspace').classList.toggle('hidden',!session);
-  $('status').textContent=session?`Conectado · ${session.user.email||'Google'}`:'Não conectado';
+  $('demo-open').classList.toggle('hidden',owner);
+  $('license-checkout').classList.toggle('hidden',owner);
+  if(owner) $('demo-preview').classList.add('hidden');
+  $('status').textContent=owner?'Administrador · acesso total':session?`Conectado · ${session.user.email||'Google'}`:'Não conectado';
 }
 function allFiles() { return items.flatMap(x=>(x.software_files||[]).map(f=>({...f,software_name:x.name,software_id:x.id}))); }
 function allVersions() { return items.flatMap(x=>x.software_versions||[]); }
@@ -141,9 +151,10 @@ async function load() {
     const result=await api({action:'list'});
     items=result.items||[]; role=result.role||'viewer'; access=result.access||null;
     const full=['full','admin'].includes(access?.access_level);
-    $('license-panel').classList.remove('hidden');
-    $('license-title').textContent=full?'Licença ativa · Acesso completo':'Licença vencida · Consulta e downloads preservados';
-    $('license-detail').textContent=access?.expires_at?`Plano ${access.plan_code||'individual'} · Válida até ${new Date(access.expires_at).toLocaleString('pt-BR')}`:'A licença desta conta não está ativa. Novos cadastros, arquivos e versões estão bloqueados.';
+    const owner=isInventoryOwner({user:currentUser});
+    $('license-panel').classList.toggle('hidden',owner);
+    $('license-title').textContent=owner?'Acesso administrativo':full?'Licença ativa · Acesso completo':'Licença vencida · Consulta e downloads preservados';
+    $('license-detail').textContent=owner?'Administrador autorizado. Sem checkout ou expiração.':access?.expires_at?`Plano ${access.plan_code||'individual'} · Válida até ${new Date(access.expires_at).toLocaleString('pt-BR')}`:'A licença desta conta não está ativa. Novos cadastros, arquivos e versões estão bloqueados.';
     $('add').classList.toggle('hidden',role!=='admin'||!full);
     $('export').classList.remove('hidden');
     updateStats(); render();

@@ -1,4 +1,4 @@
-# Inventory V3.1 — Backend: contrato conhecido e o que falta versionar
+# Inventory V3.1.1 — Backend: contrato conhecido e o que falta versionar
 
 Este documento registra somente o que o front-end (`index.html`) evidencia.
 **Nenhum schema foi inventado aqui.** O backend real (schema, RLS, bucket e
@@ -16,8 +16,12 @@ exportado do Supabase pelo dono do projeto (roteiro no fim).
 - Bucket de storage **`software-inventory`**: upload por URL assinada
   (`prepare-upload` devolve `path` + `token`; o front usa
   `uploadToSignedUrl`); download via ação `download`, que devolve `url`.
-- Auth: Google OAuth (sessão persistente). A chave no front é a publicável
-  (`sb_publishable_...`), própria para navegador; nenhuma chave de serviço
+- Auth: Google OAuth (sessão persistente).
+- Sessão no front (V3.1.1): logout com escopo **local** (sai só deste
+  navegador; não revoga sessões de outros aparelhos), retorno do Google para
+  o endereço limpo do site com seletor de contas, e consulta `list` com prazo
+  de espera no cliente. Nenhuma ação da API mudou por isso.
+- A chave no front é a publicável (`sb_publishable_...`), própria para navegador; nenhuma chave de serviço
   deve ir para o front nem para este repositório.
 - Licença individual de 30 dias validada no servidor: libera escrita;
   leitura e download continuam após o vencimento.

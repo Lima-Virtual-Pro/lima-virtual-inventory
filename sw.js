@@ -1,8 +1,10 @@
-// Inventory V3.1 — service worker simples.
-// HTML sempre network-first (nunca servir versão velha travada);
+// Inventory V3.1.1 — service worker simples.
+// HTML network-first com prazo curto: rede lenta cai para a cópia guardada
+// em vez de prender a navegação (inclusive a volta do login Google);
 // cache é só reserva para abrir a casca sem rede. Dados do inventário
 // NÃO ficam offline: sem rede, a consulta ao servidor falha e a tela avisa.
-const CACHE = 'inventory-v3-1';
+const CACHE = 'inventory-v3-1-1';
+const NAV_TIMEOUT_MS = 3000;
 const SHELL = ['./', './index.html', './manifest.webmanifest', './icon-192.svg', './icon-512.svg'];
 
 self.addEventListener('install', event => {
@@ -31,15 +33,23 @@ self.addEventListener('fetch', event => {
   if (url.origin !== self.location.origin) return;
   const isHTML = req.mode === 'navigate' || url.pathname.endsWith('.html') || url.pathname.endsWith('/');
   if (isHTML) {
-    event.respondWith(
-      fetch(req, { cache: 'no-cache' })
-        .then(res => {
-          const copy = res.clone();
-          caches.open(CACHE).then(cache => cache.put('./index.html', copy)).catch(() => {});
-          return res;
-        })
-        .catch(() => caches.match('./index.html'))
-    );
+    event.respondWith((async () => {
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), NAV_TIMEOUT_MS);
+      try {
+        const res = await fetch(req, { cache: 'no-cache', signal: controller.signal });
+        clearTimeout(timer);
+        const copy = res.clone();
+        caches.open(CACHE).then(cache => cache.put('./index.html', copy)).catch(() => {});
+        return res;
+      } catch (e) {
+        clearTimeout(timer);
+        const cached = await caches.match('./index.html');
+        if (cached) return cached;
+        // Sem cópia guardada, esperar a rede é melhor que tela de erro.
+        return fetch(req, { cache: 'no-cache' });
+      }
+    })());
     return;
   }
   event.respondWith(

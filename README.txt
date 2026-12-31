@@ -1,4 +1,4 @@
-INVENTORY — INVENTÁRIO DIGITAL LIMA VIRTUAL — V3.1
+INVENTORY — INVENTÁRIO DIGITAL LIMA VIRTUAL — V3.1.1
 Cofre de versões e releases de software de uma equipe, em piloto assistido.
 Endereço oficial: https://inventory.limavirtual.com.br/
 Autor: Nailson Rodrigues de Lima — Especialista em Engenharia de Redes e Segurança de Dados.
@@ -14,9 +14,10 @@ MODELO DECLARADO (verdade atual do desenho)
   uploads). Após o vencimento, consulta e downloads continuam.
 
 CONTEÚDO DO REPOSITÓRIO
-- index.html: interface web (arquivo único) V3.1.
-- manifest.webmanifest + icon-192.svg + icon-512.svg: metadados e ícones PWA.
-- sw.js: service worker network-first para HTML (cache inventory-v3-1);
+- index.html: interface web (arquivo único) V3.1.1.
+- manifest.webmanifest + icon-192.png + icon-512.png + icon-192.svg +
+  icon-512.svg: metadados e ícones PWA.
+- sw.js: service worker network-first para HTML (cache inventory-v3-1-1);
   dados do inventário não funcionam offline.
 - docs/BACKEND.md: contrato conhecido da Edge Function inventory-api,
   o que falta versionar e roteiro de exportação somente leitura do Supabase.
@@ -31,6 +32,17 @@ BACKEND (fora deste repositório — pendente de versionar)
   entre membros ativos do schema inventory.
 - Schema, policies RLS, bucket, código da Edge Function e a migração da
   Lixeira citada na V3.0 ainda NÃO estão neste repositório. Ver docs/BACKEND.md.
+
+O QUE A V3.1.1 CORRIGIU (troca de conta na mesma guia, 31/12/2026)
+- Sair é local (só este navegador, sem revogar outros aparelhos), limpa a tela
+  na hora e tem prazo máximo: erro ou demora não prendem o usuário na conta
+  anterior nem exigem fechar a guia para entrar com outra conta.
+- Entrar com Google volta para o endereço limpo do site (sem resíduo da guia),
+  mantendo o seletor de contas; botões mostram "Saindo…" / "Abrindo Google…".
+- Consulta do inventário sem duplicidade, com prazo de espera e descarte de
+  resposta da conta anterior; tamanhos em pt-BR (16,78 MB).
+- Service worker: navegação espera a rede por no máximo 3 segundos antes de
+  usar a cópia guardada (cache inventory-v3-1-1).
 
 O QUE A V3.1 CORRIGIU (lote crítico, 31/12/2026)
 - Copy alinhada ao modelo real (equipe, compartilhado, piloto assistido);

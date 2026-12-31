@@ -1,8 +1,14 @@
-// Inventory V3.1 — suíte de regressão das funções puras do index.html.
+// Inventory V3.1.1 — suíte de regressão do index.html e do sw.js.
 // Réplica fiel de esc, normalizeText/matchesSearch, csvCell/csvStatus,
-// fileExtension/validateFiles e formatBytes. Rode: node tests/probes.mjs
+// fileExtension/validateFiles, formatBytes e withTimeout, mais sondas
+// estáticas das correções de troca de conta. Rode: node tests/probes.mjs
 // Origem: sondas da auditoria de 31/12/2026 (17 casos, 2 falhas provadas:
-// busca sem acento e CSV sem neutralização de fórmula) — ambas corrigidas na V3.1.
+// busca sem acento e CSV sem neutralização de fórmula) — corrigidas na V3.1;
+// troca de conta na mesma guia corrigida na V3.1.1.
+import { readFileSync } from 'node:fs';
+const html = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
+const sw = readFileSync(new URL('../sw.js', import.meta.url), 'utf8');
+const manifest = readFileSync(new URL('../manifest.webmanifest', import.meta.url), 'utf8');
 
 function esc(value='') {
   if(value===null||value===undefined) return '';
@@ -53,7 +59,15 @@ function formatBytes(n=0) {
   if (!n) return '0 MB';
   const units=['B','KB','MB','GB']; let i=0,v=n;
   while(v>=1024&&i<units.length-1){v/=1024;i++;}
-  return `${v.toFixed(i===0?0:2)} ${units[i]}`;
+  return `${v.toLocaleString('pt-BR',{minimumFractionDigits:i===0?0:2,maximumFractionDigits:i===0?0:2})} ${units[i]}`;
+}
+
+function withTimeout(promise, ms, timeoutMessage) {
+  let timer;
+  const timeout = new Promise((_,reject)=>{
+    timer=setTimeout(()=>reject(new Error(timeoutMessage)),ms);
+  });
+  return Promise.race([promise,timeout]).finally(()=>clearTimeout(timer));
 }
 
 let pass=0; const fail=[];
@@ -113,8 +127,43 @@ t('extensão simples', fileExtension('a.ZIP')==='zip');
 // formatBytes (casos que já passavam)
 t('bytes 0', formatBytes(0)==='0 MB');
 t('bytes 500', formatBytes(500)==='500 B');
-t('bytes 250MB', formatBytes(250*1024*1024)==='250.00 MB');
-t('bytes 1GB', formatBytes(1024*1024*1024)==='1.00 GB');
+t('bytes 250MB pt-BR', formatBytes(250*1024*1024)==='250,00 MB');
+t('bytes 1GB pt-BR', formatBytes(1024*1024*1024)==='1,00 GB');
+t('bytes 16,78 MB pt-BR', formatBytes(16.78*1024*1024)==='16,78 MB');
+
+// --- V3.1.1: troca de conta na mesma guia ---
+t('versão 3.1.1 no código', html.includes("const APP_VERSION = '3.1.1';"));
+t('versão 3.1.1 na tela', html.includes('Inventário Digital · V3.1.1'));
+t('versão 3.1.1 no rodapé', html.includes('Inventory V3.1.1 · Piloto assistido'));
+t('versão 3.1.1 no manifest', manifest.includes('Inventory V3.1.1'));
+t('logout local', html.includes("signOut({scope:'local'})"));
+t('logout sem escopo global implícito', !/signOut\(\)/.test(html));
+t('logout mostra Saindo…', html.includes("textContent='Saindo…'"));
+t('logout limpa estado na hora', html.includes('clearAccountState();') && html.includes('function clearAccountState()'));
+t('logout com prazo máximo', html.includes('LOGOUT_TIMEOUT_MS') && html.includes('withTimeout('));
+t('login redirect limpo', html.includes('location.origin+location.pathname'));
+t('login sem redirectTo sujo', !html.includes('redirectTo:location.href'));
+t('login mantém seletor de contas', html.includes("prompt:'select_account'"));
+t('login mostra Abrindo Google…', html.includes("textContent='Abrindo Google…'"));
+t('limpa resíduo OAuth após sessão', html.includes('history.replaceState') && html.includes('cleanOAuthUrl()'));
+t('dedupe de consulta em andamento', html.includes('loadPromiseGeneration===generation'));
+t('guarda de geração descarta conta anterior', html.includes('generation!==authGeneration'));
+t('listagem com timeout', html.includes('LIST_TIMEOUT_MS') && html.includes("api({action:'list'},LIST_TIMEOUT_MS)"));
+t('callback auth sem await interno', html.includes('sb.auth.onAuthStateChange((_event,session)=>{'));
+t('callback auth adia trabalho', html.includes('setTimeout(()=>{ handleAuth(session); },0)'));
+t('sw cache 3.1.1', sw.includes("const CACHE = 'inventory-v3-1-1';"));
+t('sw prazo de navegação 3s', sw.includes('NAV_TIMEOUT_MS = 3000') && sw.includes('AbortController'));
+t('sw não intercepta externos', sw.includes('url.origin !== self.location.origin'));
+t('copy piloto assistido intacta', html.includes('Solicitar piloto assistido'));
+t('sem botão 404 de licença', !html.includes('Adquirir licença'));
+
+// withTimeout: resolve rápido e rejeita no prazo (comportamental)
+const fast = await withTimeout(Promise.resolve(42), 1000, 'tarde demais');
+t('withTimeout resolve', fast===42);
+let timedOut=false;
+try { await withTimeout(new Promise(()=>{}), 20, 'prazo estourado'); }
+catch(e){ timedOut = e.message==='prazo estourado'; }
+t('withTimeout rejeita no prazo', timedOut);
 
 console.log(`PASS ${pass} FAIL ${fail.length}${fail.length?': '+fail.join(' | '):''}`);
 if(fail.length) process.exit(1);

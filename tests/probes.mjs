@@ -1,11 +1,13 @@
-// Inventory V3.1.1 — suíte de regressão do index.html e do sw.js.
+// Inventory V3.1.2 — suíte de regressão do index.html, do sw.js, do painel
+// administrativo (somente dono) e, quando presente no pacote de entrega,
+// da Edge Function inventory-api v1.1 (sondas estáticas).
 // Réplica fiel de esc, normalizeText/matchesSearch, csvCell/csvStatus,
 // fileExtension/validateFiles, formatBytes e withTimeout, mais sondas
 // estáticas das correções de troca de conta. Rode: node tests/probes.mjs
 // Origem: sondas da auditoria de 31/12/2026 (17 casos, 2 falhas provadas:
 // busca sem acento e CSV sem neutralização de fórmula) — corrigidas na V3.1;
 // troca de conta na mesma guia corrigida na V3.1.1.
-import { readFileSync } from 'node:fs';
+import { readFileSync, existsSync } from 'node:fs';
 const html = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
 const sw = readFileSync(new URL('../sw.js', import.meta.url), 'utf8');
 const manifest = readFileSync(new URL('../manifest.webmanifest', import.meta.url), 'utf8');
@@ -131,11 +133,11 @@ t('bytes 250MB pt-BR', formatBytes(250*1024*1024)==='250,00 MB');
 t('bytes 1GB pt-BR', formatBytes(1024*1024*1024)==='1,00 GB');
 t('bytes 16,78 MB pt-BR', formatBytes(16.78*1024*1024)==='16,78 MB');
 
-// --- V3.1.1: troca de conta na mesma guia ---
-t('versão 3.1.1 no código', html.includes("const APP_VERSION = '3.1.1';"));
-t('versão 3.1.1 na tela', html.includes('Inventário Digital · V3.1.1'));
-t('versão 3.1.1 no rodapé', html.includes('Inventory V3.1.1 · Piloto assistido'));
-t('versão 3.1.1 no manifest', manifest.includes('Inventory V3.1.1'));
+// --- regressão V3.1.1 (troca de conta) + versão V3.1.2 ---
+t('versão 3.1.2 no código', html.includes("const APP_VERSION = '3.1.2';"));
+t('versão 3.1.2 na tela', html.includes('Inventário Digital · V3.1.2'));
+t('versão 3.1.2 no rodapé', html.includes('Inventory V3.1.2 · Piloto assistido'));
+t('versão 3.1.2 no manifest', manifest.includes('Inventory V3.1.2'));
 t('logout local', html.includes("signOut({scope:'local'})"));
 t('logout sem escopo global implícito', !/signOut\(\)/.test(html));
 t('logout mostra Saindo…', html.includes("textContent='Saindo…'"));
@@ -151,11 +153,133 @@ t('guarda de geração descarta conta anterior', html.includes('generation!==aut
 t('listagem com timeout', html.includes('LIST_TIMEOUT_MS') && html.includes("api({action:'list'},LIST_TIMEOUT_MS)"));
 t('callback auth sem await interno', html.includes('sb.auth.onAuthStateChange((_event,session)=>{'));
 t('callback auth adia trabalho', html.includes('setTimeout(()=>{ handleAuth(session); },0)'));
-t('sw cache 3.1.1', sw.includes("const CACHE = 'inventory-v3-1-1';"));
+t('sw cache 3.1.2 renovado', sw.includes("const CACHE = 'inventory-v3-1-2b';"));
 t('sw prazo de navegação 3s', sw.includes('NAV_TIMEOUT_MS = 3000') && sw.includes('AbortController'));
 t('sw não intercepta externos', sw.includes('url.origin !== self.location.origin'));
 t('copy piloto assistido intacta', html.includes('Solicitar piloto assistido'));
 t('sem botão 404 de licença', !html.includes('Adquirir licença'));
+
+
+// --- V3.1.2: painel administrativo somente para o dono ---
+const staticHtml = html.slice(0, html.indexOf('<script type="module">'));
+t('painel ausente do HTML estático (não-dono não vê no DOM)',
+  !staticHtml.includes('admin-panel') && !staticHtml.includes('admin-open')
+  && !staticHtml.includes('Administração'));
+t('painel só monta com ownerFlag', html.includes('if(!ownerFlag || document.getElementById(\'admin-open\')) return;'));
+t('sessionUI monta só p/ dono e desmonta p/ os demais',
+  html.includes('if(owner && session) mountAdminUI(); else unmountAdminUI();'));
+t('limpeza de conta desmonta painel', html.includes('unmountAdminUI();\n  updateStats();'));
+t('botão Administração criado dinamicamente', html.includes("button.textContent = 'Administração';"));
+for(const action of ['admin-overview','admin-members','admin-member-add','admin-member-role','admin-member-active','admin-member-remove','admin-history','admin-licenses']) {
+  t('front chama ' + action, html.includes("action:'" + action + "'"));
+}
+t('adicionar membro padrão viewer', html.includes('<option value="viewer" selected>'));
+t('adicionar membro nunca admin por padrão', !html.includes('<option value="admin" selected>'));
+t('proteção do dono na UI (sem controles)', html.includes('isProtectedMember(m)') && html.includes('não pode ser removida, desativada nem ter o papel alterado pelo painel'));
+t('confirmação antes de adicionar membro', html.includes('confirm(`Adicionar ${email} como membro'));
+t('confirmação antes de remover membro', html.includes('confirm(`Remover ${member.email'));
+t('confirmação antes de mudar papel', html.includes('confirm(`Mudar o papel de'));
+t('estados de carregando do painel', html.includes("el.innerHTML = '<div class=\"admin-empty\">Carregando…</div>';"));
+t('estado vazio de membros', html.includes('Nenhum membro cadastrado.'));
+t('estado de erro com tentar de novo', html.includes('data-admin-retry'));
+t('histórico do painel mostra autor sem id cru', html.includes("ev.actor_email || 'autor não identificado'"));
+t('licenças somente leitura na tela', html.includes('<b>Somente leitura.</b> Conceder ou revogar licença continua sendo feito no portal'));
+t('licenças com limite declarado na tela',
+  html.includes('limit.expired_window_days') && html.includes('limit.max_licenses') && html.includes('limit.truncated'));
+t('licenças sem inventar nível', !html.includes('não consultável ainda'));
+t('sem e-mail do dono no front (só hash)', !/@gmail\.com/.test(html) && html.includes('OWNER_EMAIL_SHA256'));
+
+// Valor estimado: dentro da Administração, nunca na tela pública/visitante.
+const adminStart = html.indexOf('// ---------- Painel administrativo');
+const adminEnd = html.indexOf('function sessionUI(session)');
+const adminArea = html.slice(adminStart, adminEnd);
+const publicArea = html.slice(0, adminStart) + html.slice(adminEnd);
+const valuationValues = ['R$ 35–70 mil', 'R$ 50–85 mil', 'R$ 70–115 mil', 'R$ 90–160 mil', '5,6/10'];
+t('valor estimado dentro da área admin', adminArea.includes('Valor estimado')
+  && valuationValues.every(v => adminArea.includes(v)));
+t('nenhum valor de valuation na tela pública', valuationValues.every(v => !publicArea.includes(v))
+  && !publicArea.includes('Valor estimado'));
+t('valuation em constantes nomeadas sem chamada externa',
+  adminArea.includes('const ADMIN_VALUATION_TODAY') && adminArea.includes('const ADMIN_VALUATION_SCENARIOS')
+  && !/fetch\(|api\(\{action:'admin-valuation/.test(adminArea.slice(adminArea.indexOf('ADMIN_VALUATION_DATE'), adminArea.indexOf('let adminOpen'))));
+t('valuation com data e premissas', adminArea.includes("ADMIN_VALUATION_DATE = '31/12/2026'")
+  && adminArea.includes('Estimativa interna, não laudo') && adminArea.includes('Sem receita recorrente comprovada'));
+
+// --- função v1.1: sondas estáticas (puladas na extração só do front) ---
+let skippedGroups = 0;
+const fnUrl = new URL('../../supabase/functions/inventory-api/index.ts', import.meta.url);
+if(existsSync(fnUrl)) {
+  const fn = readFileSync(fnUrl, 'utf8');
+  const forbiddenColumn = 'order_id' + '_sha256';
+  t('função sem CORS curinga', !fn.includes('"Access-Control-Allow-Origin": "*"'));
+  t('função CORS restrito por variável', fn.includes('INVENTORY_ALLOWED_ORIGINS')
+    && fn.includes('https://inventory.limavirtual.com.br'));
+  t('função dono por variável de ambiente', fn.includes('INVENTORY_OWNER_EMAIL'));
+  t('função sem e-mail do dono no código', !/@gmail\.com/.test(fn));
+  t('função destrutivas exigem licença ativa', fn.includes('LICENSE_REQUIRED_ACTIONS')
+    && fn.includes('...DESTRUCTIVE_ACTIONS, "archive", "unarchive"'));
+  t('função download recusa lixeira', fn.includes('.eq("id", body.file_id).is("deleted_at", null)'));
+  t('função allowlist de extensões no servidor',
+    ['zip','7z','msi','exe','apk','iso','deb','rpm','dmg','appimage','nupkg','whl','jar','war','ear']
+      .every(ext => fn.includes('"' + ext + '"')) && fn.includes('ALLOWED_EXTENSIONS.has(fileExtension'));
+  t('função confere objeto real no storage', fn.includes('.list(softwareId') && fn.includes('object.metadata?.size'));
+  t('função não duplica object_path', fn.includes('.eq("object_path", objectPath)') && fn.includes('já foi registrado'));
+  t('função erros internos genéricos', fn.includes('Erro interno. Tente novamente')
+    && !fn.includes('detail:accessError.message'));
+  t('função admin exige dono no servidor', fn.includes('ADMIN_ACTIONS.has(action) && !isInventoryOwner'));
+  t('função protege dono de remoção/desativação/rebaixamento',
+    fn.includes('targetId === user.id') && fn.includes('não pode ser removida, desativada nem ter o papel alterado'));
+  t('função adicionar membro padrão viewer', fn.includes('body.role || "viewer"'));
+  t('função conta inexistente pede entrar com Google',
+    fn.includes('Peça para a pessoa entrar uma vez com Google'));
+  t('função registra ações admin no histórico', fn.includes('logAdmin(db, user, "admin_member_added"')
+    && fn.includes('actor_id: ownerUser.id'));
+  t('licenças leem plv_app_licenses no schema public',
+    fn.includes('admin.schema("public").from("plv_app_licenses")'));
+  t('licenças filtradas pelo aplicativo', fn.includes('.eq("app_id", APP_ID)'));
+  t('licenças somente leitura (sem escrita na tabela)',
+    !/plv_app_licenses"\)\s*\.(insert|update|delete|upsert)/.test(fn)
+    && fn.includes('readonly: true'));
+  t('licenças sem coluna de pedido', !fn.includes(forbiddenColumn));
+  t('licenças janela de vencidas e limite declarados',
+    fn.includes('EXPIRED_WINDOW_DAYS = 90') && fn.includes('LICENSE_LIMIT = 200')
+    && fn.includes('expired_window_days'));
+  t('licenças status calculado ativa/vencida/agendada',
+    fn.includes('"vencida"') && fn.includes('"agendada"') && fn.includes('"ativa"'));
+  t('sem desenho configurável de licença', !fn.includes('INVENTORY_LICENSE_LOOKUP')
+    && !fn.includes('INVENTORY_LICENSE_RPC') && !fn.includes('service_rpc'));
+  t('front sem coluna de pedido', !html.includes(forbiddenColumn));
+} else {
+  skippedGroups++;
+  console.log('SKIP sondas da função v1.1 (arquivo da função não está nesta extração só do front)');
+}
+
+// Histórico legível: extrai os ajudantes reais do index.html e exercita.
+{
+  const start = html.indexOf('const HISTORY_LABELS');
+  const end = html.indexOf('function isProtectedMember');
+  t('histórico ajudantes presentes', start >= 0 && end > start);
+  const adminDate = (v) => v ? new Date(v).toLocaleString('pt-BR') : '—';
+  const { historyLabel, historyDetail } = new Function('formatBytes', 'adminDate',
+    html.slice(start, end) + '; return { historyLabel, historyDetail };')(formatBytes, adminDate);
+  t('rótulo licenças consultadas', historyLabel('admin_licenses_viewed') === 'Consultou as licenças');
+  t('rótulo membro removido', historyLabel('admin_member_removed') === 'Removeu um membro');
+  t('rótulo software na lixeira', historyLabel('software_trashed') === 'Enviou um software para a lixeira');
+  t('rótulo arquivo enviado', historyLabel('file_uploaded') === 'Enviou um arquivo');
+  t('rótulo desconhecido sem underscore', !historyLabel('acao_nova_qualquer').includes('_'));
+  t('detalhe licenças humano', historyDetail({licenses:1, ativas:0, vencidas:1, agendadas:0})
+    === 'Licenças: 0 ativas, 1 vencida, 0 agendadas');
+  t('detalhe membros humano', historyDetail({members:4}) === '4 membros na lista');
+  t('detalhe arquivo com bytes pt-BR', historyDetail({file:'app.zip', bytes:17563648})
+    .startsWith('Arquivo: app.zip · 16,75 MB'));
+  t('detalhe papel traduzido', historyDetail({email:'a@b.com', from_role:'viewer', to_role:'admin'})
+    === 'Membro: a@b.com · Papel: consulta → administrador');
+  t('detalhe vazio sem linha', historyDetail({}) === '' && historyDetail(null) === '');
+  t('detalhe nunca JSON cru', !historyDetail({members:2}).includes('{'));
+  t('tela sem JSON de detalhes', !html.includes('JSON.stringify(ev.details'));
+  t('tela sem ação crua', !html.includes('${esc(ev.action)}'));
+  t('cache do SW renovado na mesma versão', sw.includes("inventory-v3-1-2b"));
+}
 
 // withTimeout: resolve rápido e rejeita no prazo (comportamental)
 const fast = await withTimeout(Promise.resolve(42), 1000, 'tarde demais');
@@ -165,5 +289,5 @@ try { await withTimeout(new Promise(()=>{}), 20, 'prazo estourado'); }
 catch(e){ timedOut = e.message==='prazo estourado'; }
 t('withTimeout rejeita no prazo', timedOut);
 
-console.log(`PASS ${pass} FAIL ${fail.length}${fail.length?': '+fail.join(' | '):''}`);
+console.log(`PASS ${pass} FAIL ${fail.length}${skippedGroups?' SKIP-GRUPOS '+skippedGroups:''}${fail.length?': '+fail.join(' | '):''}`);
 if(fail.length) process.exit(1);

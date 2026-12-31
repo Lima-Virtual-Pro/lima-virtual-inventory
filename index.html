@@ -267,6 +267,72 @@ let adminState = null, adminErrors = {};
 function adminDate(value) {
   return value ? new Date(value).toLocaleString('pt-BR') : '—';
 }
+// Histórico legível: ação crua e JSON nunca vão para a tela.
+const HISTORY_LABELS = {
+  admin_overview_viewed: 'Consultou a visão geral da Administração',
+  admin_members_viewed: 'Consultou a lista de membros',
+  admin_member_added: 'Adicionou um membro',
+  admin_member_role_changed: 'Alterou o papel de um membro',
+  admin_member_activated: 'Ativou um membro',
+  admin_member_deactivated: 'Desativou um membro',
+  admin_member_removed: 'Removeu um membro',
+  admin_history_viewed: 'Consultou o histórico',
+  admin_licenses_viewed: 'Consultou as licenças',
+  software_created: 'Cadastrou um software',
+  software_updated: 'Atualizou um software',
+  software_archived: 'Arquivou um software',
+  software_restored: 'Desarquivou um software',
+  software_trashed: 'Enviou um software para a lixeira',
+  software_restored_from_trash: 'Restaurou um software da lixeira',
+  software_permanently_deleted: 'Excluiu um software permanentemente',
+  version_created: 'Registrou uma nova versão',
+  file_uploaded: 'Enviou um arquivo',
+  file_trashed: 'Enviou um arquivo para a lixeira',
+  file_restored_from_trash: 'Restaurou um arquivo da lixeira',
+  file_permanently_deleted: 'Excluiu um arquivo permanentemente',
+};
+const ROLE_LABELS = { admin: 'administrador', member: 'membro', viewer: 'consulta' };
+function historyLabel(action) {
+  if (HISTORY_LABELS[action]) return HISTORY_LABELS[action];
+  const words = String(action || '').replace(/_/g, ' ').trim();
+  return words ? 'Operação registrada: ' + words : 'Operação registrada';
+}
+function historyDetail(details) {
+  const d = (details && typeof details === 'object') ? details : {};
+  const parts = [];
+  const num = (v) => (v === null || v === undefined || v === '' ? null : Number(v));
+  if (d.name) parts.push('Software: ' + d.name);
+  if (d.file) parts.push('Arquivo: ' + d.file);
+  if (d.version) parts.push('Versão ' + d.version);
+  const bytes = num(d.bytes);
+  if (bytes !== null && Number.isFinite(bytes)) parts.push(formatBytes(bytes));
+  if (d.email) parts.push('Membro: ' + d.email);
+  if (d.from_role || d.to_role) {
+    parts.push('Papel: ' + (ROLE_LABELS[d.from_role] || d.from_role || '—')
+      + ' → ' + (ROLE_LABELS[d.to_role] || d.to_role || '—'));
+  } else if (d.role) {
+    parts.push('Papel: ' + (ROLE_LABELS[d.role] || d.role));
+  }
+  if (typeof d.is_active === 'boolean') parts.push(d.is_active ? 'Acesso ativo' : 'Acesso inativo');
+  const members = num(d.members);
+  if (members !== null && Number.isFinite(members)) {
+    parts.push(members === 1 ? '1 membro na lista' : members + ' membros na lista');
+  }
+  const licParts = [];
+  for (const [key, singular, plural] of [['ativas','ativa','ativas'],['vencidas','vencida','vencidas'],['agendadas','agendada','agendadas']]) {
+    const v = num(d[key]);
+    if (v !== null && Number.isFinite(v)) licParts.push(v + ' ' + (v === 1 ? singular : plural));
+  }
+  if (licParts.length) parts.push('Licenças: ' + licParts.join(', '));
+  else {
+    const licenses = num(d.licenses);
+    if (licenses !== null && Number.isFinite(licenses)) {
+      parts.push(licenses === 1 ? '1 licença na lista' : licenses + ' licenças na lista');
+    }
+  }
+  if (d.purge_at) parts.push('Exclusão permanente liberada em ' + adminDate(d.purge_at));
+  return parts.join(' · ');
+}
 function isProtectedMember(member) {
   return Boolean(member?.is_owner) || member?.user_id === currentUser?.id;
 }
@@ -423,11 +489,11 @@ function renderAdminHistory() {
   const el = document.getElementById('admin-history'); if(!el) return;
   if(adminErrors.history) { el.innerHTML = adminSectionError('history'); return; }
   const events = adminState?.history?.events || [];
-  el.innerHTML = events.length ? events.map(ev => `<div class="admin-row">
-      <b>${esc(ev.action)}</b>
-      <div class="subtle">${esc(adminDate(ev.created_at))} · por ${esc(ev.actor_email || ev.actor_id || 'autor não identificado')}</div>
-      <div class="subtle">${esc(JSON.stringify(ev.details || {}))}</div>
-    </div>`).join('')
+  el.innerHTML = events.length ? events.map(ev => { const detail = historyDetail(ev.details); return `<div class="admin-row">
+      <b>${esc(historyLabel(ev.action))}</b>
+      <div class="subtle">${esc(adminDate(ev.created_at))} · por ${esc(ev.actor_email || 'autor não identificado')}</div>
+      ${detail ? `<div class="subtle">${esc(detail)}</div>` : ''}
+    </div>`; }).join('')
     : '<div class="admin-empty">Nenhuma operação registrada ainda.</div>';
 }
 function findAdminMember(userId) {
@@ -698,9 +764,9 @@ async function showHistory(item) {
   try {
     const result=await api({action:'history',software_id:item.id});
     $('versions-title').textContent=`Histórico · ${item.name}`;
-    $('versions-content').innerHTML=(result.events||[]).length?result.events.map(ev=>`
-      <div class="version-row"><b>${esc(ev.action)}</b><div class="subtle">${new Date(ev.created_at).toLocaleString('pt-BR')}</div><div>${esc(JSON.stringify(ev.details||{}))}</div></div>
-    `).join(''):'<div class="empty">Nenhuma operação registrada.</div>';
+    $('versions-content').innerHTML=(result.events||[]).length?result.events.map(ev=>{const detail=historyDetail(ev.details);return `
+      <div class="version-row"><b>${esc(historyLabel(ev.action))}</b><div class="subtle">${new Date(ev.created_at).toLocaleString('pt-BR')}</div>${detail?`<div>${esc(detail)}</div>`:''}</div>
+    `;}).join(''):'<div class="empty">Nenhuma operação registrada.</div>';
     $('versions-modal').classList.add('show');
   } catch(e) { message(e.message,true); }
 }

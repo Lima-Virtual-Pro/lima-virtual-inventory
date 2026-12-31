@@ -204,7 +204,7 @@ async function logAdmin(db: any, ownerUser: any, action: string, details: Record
 }
 
 async function countRows(db: any, table: string, apply?: (q: any) => any) {
-  let q = db.from(table).select("id", { count: "exact", head: true });
+  let q = db.from(table).select("*", { count: "exact", head: true }); // members não tem coluna id
   if (apply) q = apply(q);
   const { count, error } = await q;
   if (error) throw error;

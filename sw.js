@@ -1,9 +1,9 @@
-// Inventory V3.1.1 — service worker simples.
+// Inventory V3.1.2 — service worker simples.
 // HTML network-first com prazo curto: rede lenta cai para a cópia guardada
 // em vez de prender a navegação (inclusive a volta do login Google);
 // cache é só reserva para abrir a casca sem rede. Dados do inventário
 // NÃO ficam offline: sem rede, a consulta ao servidor falha e a tela avisa.
-const CACHE = 'inventory-v3-1-1';
+const CACHE = 'inventory-v3-1-2';
 const NAV_TIMEOUT_MS = 3000;
 const SHELL = ['./', './index.html', './manifest.webmanifest', './icon-192.svg', './icon-512.svg'];
 

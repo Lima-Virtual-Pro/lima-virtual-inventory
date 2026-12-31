@@ -1,4 +1,4 @@
-INVENTORY — INVENTÁRIO DIGITAL LIMA VIRTUAL — V3.1.1
+INVENTORY — INVENTÁRIO DIGITAL LIMA VIRTUAL — V3.1.2
 Cofre de versões e releases de software de uma equipe, em piloto assistido.
 Endereço oficial: https://inventory.limavirtual.com.br/
 Autor: Nailson Rodrigues de Lima — Especialista em Engenharia de Redes e Segurança de Dados.
@@ -14,24 +14,55 @@ MODELO DECLARADO (verdade atual do desenho)
   uploads). Após o vencimento, consulta e downloads continuam.
 
 CONTEÚDO DO REPOSITÓRIO
-- index.html: interface web (arquivo único) V3.1.1.
+- index.html: interface web (arquivo único) V3.1.2, com painel de
+  Administração visível somente para a conta dona.
 - manifest.webmanifest + icon-192.png + icon-512.png + icon-192.svg +
   icon-512.svg: metadados e ícones PWA.
-- sw.js: service worker network-first para HTML (cache inventory-v3-1-1);
+- sw.js: service worker network-first para HTML (cache inventory-v3-1-2);
   dados do inventário não funcionam offline.
-- docs/BACKEND.md: contrato conhecido da Edge Function inventory-api,
-  o que falta versionar e roteiro de exportação somente leitura do Supabase.
+- docs/BACKEND.md: contrato da Edge Function inventory-api v1.1 (inclui as
+  ações do painel), variáveis por nome e o que ainda falta versionar.
 - tests/probes.mjs: suíte de regressão das funções puras (node tests/probes.mjs).
 - CNAME: domínio inventory.limavirtual.com.br (GitHub Pages, branch main).
 
-BACKEND (fora deste repositório — pendente de versionar)
+BACKEND (função versionada no pacote de entrega; publicar antes do front)
 - Projeto Supabase compartilhado Painel-Lima-Virtual (mesmo de outros sistemas
-  do autor) + Edge Function inventory-api + bucket software-inventory.
+  do autor) + Edge Function inventory-api v1.1 + bucket software-inventory.
 - A função valida a licença individual por conta, mantém leitura/download após
-  vencimento e exige licença ativa para escrita. O inventário é compartilhado
-  entre membros ativos do schema inventory.
-- Schema, policies RLS, bucket, código da Edge Function e a migração da
-  Lixeira citada na V3.0 ainda NÃO estão neste repositório. Ver docs/BACKEND.md.
+  vencimento e exige licença ativa para escrita, arquivamento e ações da
+  Lixeira. O inventário é compartilhado entre membros ativos do schema
+  inventory; conta sem licença ativa fica em nível demo, sem escrita.
+- A conta dona é reconhecida no servidor pela variável INVENTORY_OWNER_EMAIL
+  (valor só no Supabase, nunca no código) e as origens do site pela variável
+  INVENTORY_ALLOWED_ORIGINS. Ver docs/BACKEND.md.
+- Schema completo, policies RLS e definição do bucket ainda NÃO estão neste
+  repositório. Ver docs/BACKEND.md.
+
+O QUE A V3.1.2 ADICIONOU (painel administrativo, 31/12/2026)
+- Botão/seção "Administração" criado somente para a conta dona (ownerFlag por
+  hash no front; autorização real na Edge Function, que exige o dono
+  verificado no servidor). Para qualquer outra conta, não há painel na tela
+  nem no DOM visível.
+- Visão geral: softwares, arquivos, versões, espaço, membros, lixeira e
+  purges próximos (com limite declarado da soma de espaço).
+- Membros: e-mail, papel, ativo/inativo e desde quando; adicionar por e-mail
+  de conta já cadastrada (papel padrão viewer, nunca admin), mudar papel,
+  ativar/desativar e remover — tudo com confirmação e sem permitir remover,
+  desativar ou rebaixar a conta dona (proteção na tela e no servidor).
+- Licenças deste aplicativo em somente leitura, direto da tabela do portal:
+  ativas/agendadas e vencidas nos últimos 90 dias, com limite declarado.
+  Conceder/revogar continua no portal; o painel não duplica a fonte de
+  verdade nem mostra dados de pedido/pagamento.
+- Histórico recente com autor (e-mail quando o servidor resolve) e ação;
+  cada ação do painel é registrada no histórico.
+- Seção interna "Valor estimado" dentro da Administração (prontidão, faixa
+  atual e cenários, com premissas): estimativa interna do autor, nunca
+  exibida na tela pública/visitante.
+- Função v1.1 retrocompatível com o front V3.1.1: CORS restrito às origens
+  configuradas, dono por variável de ambiente, destrutivas/arquivar/restaurar/
+  purge exigindo licença ativa, download recusando arquivo na lixeira,
+  registro de upload conferindo objeto/tamanho reais e formato no servidor,
+  sem duplicar o mesmo objeto, e erros internos genéricos ao cliente.
 
 O QUE A V3.1.1 CORRIGIU (troca de conta na mesma guia, 31/12/2026)
 - Sair é local (só este navegador, sem revogar outros aparelhos), limpa a tela
@@ -42,7 +73,7 @@ O QUE A V3.1.1 CORRIGIU (troca de conta na mesma guia, 31/12/2026)
 - Consulta do inventário sem duplicidade, com prazo de espera e descarte de
   resposta da conta anterior; tamanhos em pt-BR (16,78 MB).
 - Service worker: navegação espera a rede por no máximo 3 segundos antes de
-  usar a cópia guardada (cache inventory-v3-1-1).
+  usar a cópia guardada (cache inventory-v3-1-2).
 
 O QUE A V3.1 CORRIGIU (lote crítico, 31/12/2026)
 - Copy alinhada ao modelo real (equipe, compartilhado, piloto assistido);

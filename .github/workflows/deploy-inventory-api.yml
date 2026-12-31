@@ -20,4 +20,4 @@ jobs:
         with:
           version: latest
       - name: Deploy inventory-api
-        run: supabase functions deploy inventory-api --project-ref "$SUPABASE_PROJECT_REF" --use-api
+        run: supabase functions deploy inventory-api --project-ref "$SUPABASE_PROJECT_REF" --use-api --yes

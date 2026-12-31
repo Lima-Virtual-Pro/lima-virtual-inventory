@@ -1,132 +1,67 @@
-# Inventory V3.1.1 — Backend: contrato conhecido e o que falta versionar
+# Inventory V3.1.2 — Backend: contrato da inventory-api v1.1
 
-Este documento registra somente o que o front-end (`index.html`) evidencia.
-**Nenhum schema foi inventado aqui.** O backend real (schema, RLS, bucket e
-código da Edge Function) ainda não está neste repositório e precisa ser
-exportado do Supabase pelo dono do projeto (roteiro no fim).
+Front estático no GitHub Pages (https://inventory.limavirtual.com.br/) e
+backend no projeto Supabase compartilhado **Painel-Lima-Virtual**: Edge
+Function **`inventory-api`** (porteira de todas as operações, com service
+role), schema `inventory` sem policies RLS de leitura direta, bucket privado
+`software-inventory` (250 MB por arquivo) e licenças do portal em
+`public.plv_app_licenses`. A chave no front é a publicável; nenhuma chave de
+serviço vai para o front nem para este repositório.
 
-## Arquitetura conhecida
+## Variáveis da função (por nome; valores só no Supabase)
 
-- Front estático no GitHub Pages: https://inventory.limavirtual.com.br/
-- Projeto Supabase compartilhado **Painel-Lima-Virtual** (mesmo de outros
-  sistemas do autor — não é projeto dedicado do Inventory).
-- Edge Function **`inventory-api`**: porteira de todas as operações.
-  O front invoca com `sb.functions.invoke('inventory-api', { body })` e
-  espera `{ error, detail? }` em caso de falha.
-- Bucket de storage **`software-inventory`**: upload por URL assinada
-  (`prepare-upload` devolve `path` + `token`; o front usa
-  `uploadToSignedUrl`); download via ação `download`, que devolve `url`.
-- Auth: Google OAuth (sessão persistente).
-- Sessão no front (V3.1.1): logout com escopo **local** (sai só deste
-  navegador; não revoga sessões de outros aparelhos), retorno do Google para
-  o endereço limpo do site com seletor de contas, e consulta `list` com prazo
-  de espera no cliente. Nenhuma ação da API mudou por isso.
-- A chave no front é a publicável (`sb_publishable_...`), própria para navegador; nenhuma chave de serviço
-  deve ir para o front nem para este repositório.
-- Licença individual de 30 dias validada no servidor: libera escrita;
-  leitura e download continuam após o vencimento.
-- Modelo atual: **um inventário compartilhado entre membros ativos**
-  (schema `inventory`, segundo o README da V3.0). Tenant privado por
-  cliente **não** está provado nem desenhado no front.
+| Variável | Para quê |
+|---|---|
+| `SUPABASE_URL`, `SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY` | automáticas do Supabase |
+| `INVENTORY_OWNER_EMAIL` | e-mail da conta dona; sem ela, ninguém é dono |
+| `INVENTORY_ALLOWED_ORIGINS` | origens CORS separadas por vírgula (padrão: `https://inventory.limavirtual.com.br`) |
 
-## Contrato das 14 ações (inferido do front — confirmar na exportação)
+## Regras de acesso
 
-| Ação | Envia | Espera de volta |
-|---|---|---|
-| `list` | — | `{ items[], role, access: { access_level, plan_code, expires_at } }`; item com `software_files[]`, `software_versions[]`, `tags[]` |
-| `create` | `name, description, category, platform, version, release_notes` | `{ item: { id, initial_version: { id } } }` |
-| `update` | `id, name, description, category, platform` | confirmação |
-| `archive` | `id` | confirmação |
-| `add-version` | `software_id, version, release_notes` | `{ version: { id } }` |
-| `prepare-upload` | `software_id, file_name, size_bytes` | `{ path, token }` |
-| `register-upload` | `software_id, version_id, path, file_name, mime_type, size_bytes` | confirmação |
-| `download` | `file_id` | `{ url }` |
-| `history` | `software_id` | `{ events[]: { action, details, created_at } }` |
-| `trash-file` | `file_id` | confirmação |
-| `trash-software` | `id` | confirmação |
-| `trash-list` | — | `{ items[]: { id, kind, name/original_name, deleted_at, purge_at } }` |
-| `restore-trash` | `id, kind` | confirmação |
-| `purge-trash` | `id, kind` | confirmação (só após retenção de 30 dias) |
+- Dono: e-mail igual ao de `INVENTORY_OWNER_EMAIL` e confirmado. Acesso
+  total, sem licença nem linha em `members`.
+- Não-dono: precisa da licença do portal permitida para este aplicativo
+  (`plv_get_app_access`) **e** de linha ativa em `inventory.members`.
+  Sem licença ativa, a conta fica em nível demo: consulta e downloads
+  continuam; escrita, arquivamento e ações da Lixeira exigem licença
+  ativa (full/admin) e papel `admin` em `members`.
+- Papéis de membro: `viewer` e `member` (sem escrita) e `admin` (escrita
+  com licença ativa). Adicionar membro nunca usa `admin` como padrão.
+- Upload: somente pacotes/instaladores de software (allowlist conferida
+  também no servidor), até 250 MB; o registro confere o objeto e o tamanho
+  reais no storage e não duplica o mesmo objeto. Sem antivírus.
+- Download recusa arquivo na lixeira. Erros internos voltam genéricos.
 
-Observações honestas:
+## Ações atuais (contrato preservado da V3.1.1)
 
-- O front **não envia `tags`** em `create`/`update` e não há evidência de que
-  a API aceite esse campo; por isso a V3.1 não criou campo de tags no formulário.
-- Papéis conhecidos no front: `role` (`admin`/`viewer`) e
-  `access.access_level` (`full`/`admin`/outro). Quem vira membro/admin e o que
-  uma conta Google qualquer enxerga depende só da Edge Function — **não provado**.
-- A migração da Lixeira citada no README da V3.0
-  (`supabase/migrations/20261114_inventory_v3_trash.sql`) **não existe** neste
-  repositório.
+`list`, `create`, `update`, `archive`, `unarchive`, `add-version`,
+`prepare-upload`, `register-upload`, `download`, `history`, `trash-file`,
+`trash-software`, `trash-list`, `restore-trash`, `purge-trash` — mesmos
+campos de entrada e mesmo formato de resposta de antes; o front V3.1.1
+continua compatível com a função v1.1.
 
-## O que falta versionar neste repositório
+## Ações do painel (somente dono verificado no servidor)
 
-1. Schema do schema `inventory` (tabelas, colunas, constraints, índices).
-2. Policies RLS e grants de cada tabela.
-3. Definição do bucket `software-inventory` (público/privado, limites, policies de storage).
-4. Código-fonte da Edge Function `inventory-api` (e suas variáveis **por nome**, nunca valores).
-5. A migração da Lixeira (retenção de 30 dias, `deleted_at`, `purge_at`).
-6. Regra de licença (`plv_get_app_access` ou equivalente) e quem concede/revoga.
+| Ação | Faz |
+|---|---|
+| `admin-overview` | contagens de softwares/arquivos/versões/membros, espaço somado (limite declarado), lixeira e purges próximos |
+| `admin-members` | membros com e-mail resolvido pela API administrativa (varredura paginada, limite declarado), papel, ativo/inativo, desde quando; dono marcado/incluído como protegido |
+| `admin-member-add` | adiciona conta já cadastrada pelo e-mail; conta inexistente recebe erro pedindo entrar uma vez com Google; papel validado, padrão `viewer` |
+| `admin-member-role` | muda o papel (dono protegido) |
+| `admin-member-active` | ativa/desativa (dono protegido) |
+| `admin-member-remove` | remove a linha de membro (dono protegido; a conta continua existindo) |
+| `admin-history` | histórico recente com e-mail do autor quando resolvível |
+| `admin-licenses` | **somente leitura** de `public.plv_app_licenses` filtrada por este aplicativo: ativas/agendadas e vencidas nos últimos 90 dias, até 200 registros, com e-mail, plano, início, validade e status calculado. Conceder/revogar continua no portal; dados de pedido/pagamento nunca são selecionados nem exibidos |
 
-## Roteiro de exportação (somente leitura, em partes pequenas)
+Cada ação do painel grava um evento `admin_*` em `inventory.history` com o
+`actor_id` do dono (pressupõe `history.software_id` anulável; se a gravação
+falhar, a resposta declara `history_recorded: false`).
 
-Execute no SQL Editor do projeto Supabase **Painel-Lima-Virtual**, uma parte
-por vez, limpando o editor entre elas. São consultas `SELECT` — não alteram nada.
-Confira o resultado antes de compartilhar e **nunca cole segredos**
-(chaves `sb_secret_`/`service_role`, tokens) em chat ou neste repositório.
+## O que ainda falta versionar
 
-**Parte 1 — tabelas e RLS ligado/desligado**
-
-```sql
-select schemaname, tablename, rowsecurity
-from pg_tables
-where schemaname = 'inventory'
-order by tablename;
-```
-
-**Parte 2 — colunas**
-
-```sql
-select table_name, column_name, data_type, is_nullable, column_default
-from information_schema.columns
-where table_schema = 'inventory'
-order by table_name, ordinal_position;
-```
-
-**Parte 3 — policies**
-
-```sql
-select schemaname, tablename, policyname, roles, cmd, qual, with_check
-from pg_policies
-where schemaname = 'inventory'
-order by tablename, policyname;
-```
-
-**Parte 4 — bucket de storage (sem segredos)**
-
-```sql
-select id, name, public, file_size_limit, allowed_mime_types
-from storage.buckets
-where id = 'software-inventory';
-```
-
-**Parte 5 — policies de storage**
-
-```sql
-select policyname, roles, cmd, qual, with_check
-from pg_policies
-where schemaname = 'storage' and tablename = 'objects'
-order by policyname;
-```
-
-**Parte 6 — código da Edge Function**
-
-Baixe pelo painel (Edge Functions → `inventory-api` → código) ou pela CLI
-autenticada na sua máquina (`supabase functions download inventory-api`) e
-adicione a pasta `supabase/functions/inventory-api/` a este repositório,
-removendo qualquer valor de segredo que apareça no código (segredo vai em
-variável de ambiente, nunca no fonte).
-
-Com essas seis partes no repositório, o backend passa a ser auditável e o
-teste A/B (membro × não membro × admin × licença vencida) fecha a prova de
-isolamento. Tenant privado por cliente é a fase seguinte, sobre esse schema real.
+1. Schema completo do schema `inventory` (tabelas, colunas, constraints).
+2. Policies RLS e grants de cada tabela e do storage.
+3. Definição do bucket `software-inventory`.
+4. Migração da Lixeira (retenção de 30 dias) citada na V3.0.
+5. Tenant privado por equipe é a fase seguinte, sobre o schema real —
+   hoje o inventário é compartilhado entre os membros ativos.
